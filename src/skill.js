@@ -34,11 +34,23 @@ export class ManyAIDebateSkill {
       throw new Error('议题不能为空');
     }
 
-    this.engine = new DebateEngine({ topic: topic.trim() });
+    const trimmedTopic = topic.trim();
+
+    // 检查议题长度
+    if (trimmedTopic.length > 500) {
+      throw new Error('议题长度不能超过500字符');
+    }
+
+    // 检查特殊字符
+    if (/[<>\"'&]/.test(trimmedTopic)) {
+      throw new Error('议题包含非法字符');
+    }
+
+    this.engine = new DebateEngine({ topic: trimmedTopic });
 
     return {
       success: true,
-      topic: topic.trim(),
+      topic: trimmedTopic,
       message: '讨论已初始化，请配置输出要求',
       nextSteps: [
         '1. 选择执行方式（AI自主决定 / 自己决定）',

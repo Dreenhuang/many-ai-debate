@@ -7,6 +7,8 @@
 import { DISCUSSION_MODES, getModeById } from '../config/discussionModes.js';
 import { OUTPUT_DEPTH, getDepthById, getDepthInstruction, validateWordCount } from '../config/outputDepth.js';
 import { getAllSouls, getSoulById, getRandomSoul } from '../config/soulPresets.js';
+import { PromptBuilder } from '../utils/promptBuilder.js';
+import { Logger } from '../utils/logger.js';
 
 /**
  * 讨论引擎类
@@ -45,6 +47,10 @@ export class DebateEngine {
       mode: null,
       roles: [],
     };
+
+    // 工具实例
+    this.promptBuilder = new PromptBuilder();
+    this.logger = new Logger({ level: 'info', prefix: '[DebateEngine]' });
   }
 
   // ========== 输出前置要求方法 ==========
@@ -77,14 +83,18 @@ export class DebateEngine {
    * 设置输出深度
    */
   setDepth(depthId, customWordCount = null) {
+    this.logger.info('设置深度', { depthId, customWordCount });
+
     const depth = getDepthById(depthId);
     if (!depth) {
+      this.logger.error('无效的深度级别', { depthId });
       throw new Error(`无效的深度级别: ${depthId}`);
     }
 
     if (customWordCount) {
       const validation = validateWordCount(depthId, customWordCount);
       if (!validation.valid) {
+        this.logger.error('字数验证失败', { validation });
         throw new Error(validation.message);
       }
     }
@@ -93,6 +103,8 @@ export class DebateEngine {
     this.config.customWordCount = customWordCount;
     this.requiredInfo.depth = true;
     this.requiredInfo.wordCount = true;
+
+    this.logger.info('深度设置成功', { depthId, customWordCount });
 
     return {
       success: true,
@@ -126,6 +138,9 @@ export class DebateEngine {
   setRoleCount(count) {
     if (!count || count < 2) {
       throw new Error('角色数量至少为2');
+    }
+    if (count > 10) {
+      throw new Error('角色数量不能超过10');
     }
 
     this.config.roleCount = count;
@@ -544,14 +559,16 @@ export class DebateEngine {
    */
   generatePrompts() {
     const prompts = [];
-    const depthInstruction = getDepthInstruction(
-      this.config.depth,
-      this.config.customWordCount
-    );
 
     // 为每个角色生成提示词
     this.roles.forEach((role) => {
-      const prompt = this.buildRolePrompt(role, depthInstruction);
+      const prompt = this.promptBuilder.buildPrompt(
+        role,
+        this.mode,
+        this.topic,
+        this.config,
+        this.roles
+      );
       prompts.push({
         role: role.roleType,
         soul: role.soul.name,
@@ -559,55 +576,15 @@ export class DebateEngine {
       });
     });
 
+    this.logger.info('生成提示词', { roleCount: prompts.length });
+
     return prompts;
-  }
-
-  /**
-   * 构建角色提示词
-   */
-  buildRolePrompt(role, depthInstruction) {
-    const soul = role.soul;
-    const mode = this.mode;
-
-    let prompt = `${soul.soul}\n\n`;
-    prompt += `=== 讨论任务 ===\n`;
-    prompt += `议题：${this.topic}\n`;
-    prompt += `讨论模式：${mode.name}\n`;
-    prompt += `你的角色：${role.roleType}\n`;
-    prompt += `\n=== 输出要求 ===\n`;
-    prompt += `${depthInstruction}\n`;
-
-    if (this.config.rounds) {
-      prompt += `讨论轮次：${this.config.rounds}轮\n`;
-    }
-
-    prompt += `\n=== 讨论规则 ===\n`;
-    if (mode.rules) {
-      Object.entries(mode.rules).forEach(([key, value]) => {
-        prompt += `- ${key}: ${value}\n`;
-      });
-    }
-
-    if (mode.brainstormRules) {
-      mode.brainstormRules.forEach((rule) => {
-        prompt += `- ${rule}\n`;
-      });
-    }
-
-    prompt += `\n=== 其他参与者 ===\n`;
-    this.roles
-      .filter((r) => r.index !== role.index)
-      .forEach((r) => {
-        prompt += `- ${r.roleType}: ${r.soul.name}\n`;
-      });
-
-    return prompt;
   }
 
   /**
    * 执行下一步
    */
-  async nextStep() {
+  nextStep() {
     if (!this.isRunning) {
       throw new Error('讨论未开始');
     }
