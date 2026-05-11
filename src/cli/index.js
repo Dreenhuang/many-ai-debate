@@ -1,189 +1,525 @@
 /**
  * 多AI讨论Skill - CLI入口
- * 提供交互式命令行界面
+ * 提供命令行交互界面
+ * 版本：2.0 - 新增输出前置要求、执行方式处理、流程控制
  */
 
-import { MultiAIDebateSkill } from '../skill.js';
-import { displayBanner, displayProgress, displayMessage, displayComplete } from './display.js';
-import { askQuestions } from './prompts.js';
-import fs from 'fs-extra';
+import { DebateEngine } from '../engine/DebateEngine.js';
+import {
+  welcome,
+  usage,
+  askTopic,
+  askExecutionMode,
+  askOutputRequirements,
+  askDepth,
+  askWordCount,
+  askRounds,
+  askRoleCount,
+  askModeSelection,
+  askRoleSelection,
+  confirmConfiguration,
+  discussionStarted,
+  stepExecuting,
+  discussionCompleted,
+  exportPrompt,
+  exportSuccess,
+  error,
+  warning,
+  info,
+  goodbye,
+  help,
+  showModes,
+  showRoles,
+  showDepths,
+  showConfig,
+} from './prompts.js';
+import { getAllModes, getModeById } from '../config/discussionModes.js';
+import { getAllSouls, getSoulById } from '../config/soulPresets.js';
+import { getAllDepths, getDepthById } from '../config/outputDepth.js';
+import { ExportService } from '../services/ExportService.js';
+import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
+import readline from 'readline';
 
-// 默认输出目录
-const DEFAULT_OUTPUT_DIR = './output';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 /**
- * 主入口函数
+ * CLI类
+ * 处理所有命令行交互
  */
-export async function main() {
-  try {
-    // 显示欢迎横幅
-    displayBanner();
-    
-    // 创建Skill实例
-    const skill = new MultiAIDebateSkill();
-    
-    // 步骤1: 意图澄清
-    console.log('\n📋 步骤1/3: 意图澄清');
-    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    const intent = await askQuestions.intentClarification();
-    
-    // 步骤2: 角色配置
-    console.log('\n📋 步骤2/3: 角色配置');
-    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    const config = await askQuestions.roleConfiguration(intent);
-    
-    // 步骤3: 确认并开始
-    console.log('\n📋 步骤3/3: 确认配置');
-    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    const confirmed = await askQuestions.confirmConfiguration(config);
-    
-    if (!confirmed) {
-      console.log('\n❌ 已取消讨论');
+export class CLI {
+  constructor() {
+    this.engine = null;
+    this.rl = null;
+    this.state = 'idle'; // idle, topic, execution_mode, requirements, mode_selection, role_selection, confirm, running, export
+    this.tempConfig = {};
+  }
+
+  /**
+   * 启动CLI
+   */
+  async start() {
+    console.log(welcome);
+    console.log(usage);
+
+    this.rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+
+    await this.askTopic();
+  }
+
+  /**
+   * 询问议题
+   */
+  async askTopic() {
+    this.state = 'topic';
+    const answer = await this.question(askTopic);
+
+    if (answer.toLowerCase() === '/quit') {
+      this.quit();
       return;
     }
-    
-    // 初始化引擎
-    console.log('\n🚀 初始化讨论引擎...');
-    skill.initialize(config);
-    
-    // 执行讨论
-    console.log('\n💬 开始讨论！\n');
-    await runDebate(skill, config);
-    
-    // 生成报告
-    console.log('\n📄 生成报告...');
-    await generateReports(skill, config);
-    
-    console.log('\n✅ 讨论完成！');
-    
-  } catch (error) {
-    console.error('\n❌ 错误:', error.message);
-    process.exit(1);
-  }
-}
 
-/**
- * 运行讨论
- */
-async function runDebate(skill, config) {
-  const engine = skill.engine;
-  let isComplete = false;
-  let lastResponse = null;
-  
-  while (!isComplete) {
-    // 获取下一步配置
-    const stepConfig = engine.getNextStep(lastResponse);
-    
-    if (stepConfig.isComplete) {
-      isComplete = true;
-      break;
+    if (answer.toLowerCase() === '/help') {
+      console.log(help);
+      await this.askTopic();
+      return;
     }
-    
-    // 显示进度
-    displayProgress(engine.getProgress());
-    
-    // 显示当前步骤信息
-    console.log(`\n🎭 当前角色: ${stepConfig.role?.label || stepConfig.role?.roleType || '参与者'}`);
-    console.log(`📝 任务: ${stepConfig.label}`);
-    console.log(`📋 说明: ${stepConfig.description}`);
-    console.log('\n💡 提示词预览:');
-    console.log(stepConfig.prompt.substring(0, 200) + '...');
-    
-    // 模拟AI调用（实际由外部Agent处理）
-    console.log('\n⏳ 等待AI回复...');
-    
-    // 这里应该由外部Agent调用AI并返回结果
-    // 为了演示，我们模拟一个回复
-    const aiResponse = await simulateAIResponse(stepConfig);
-    
-    // 显示AI回复
-    displayMessage(stepConfig.role, aiResponse);
-    
-    // 执行步骤
-    const result = engine.executeStep(aiResponse);
-    lastResponse = aiResponse;
-    
-    if (result.isComplete) {
-      isComplete = true;
+
+    if (!answer.trim()) {
+      console.log(error('议题不能为空'));
+      await this.askTopic();
+      return;
     }
-    
-    // 模拟延迟
-    await sleep(1000);
+
+    this.engine = new DebateEngine({ topic: answer.trim() });
+    console.log(info(`已设置议题：${answer.trim()}`));
+
+    await this.askExecutionMode();
   }
-  
-  displayComplete(engine.getState());
-}
 
-/**
- * 生成报告
- */
-async function generateReports(skill, config) {
-  const outputDir = path.join(DEFAULT_OUTPUT_DIR, `${Date.now()}_${sanitizeFilename(config.topic)}`);
-  await fs.ensureDir(outputDir);
-  
-  // 生成Markdown报告
-  const mdReport = skill.generateMarkdownReport();
-  const mdPath = path.join(outputDir, '辩论记录.md');
-  await fs.writeFile(mdPath, mdReport);
-  console.log(`✅ Markdown报告已保存: ${mdPath}`);
-  
-  // 询问是否生成其他格式
-  const { generateDocx } = await askQuestions.confirm('是否需要生成Word版本?');
-  if (generateDocx) {
-    // 这里可以调用docx生成服务
-    console.log('📄 Word版本生成中...');
-    // await skill.generateDocxReport(outputDir);
+  /**
+   * 询问执行方式
+   */
+  async askExecutionMode() {
+    this.state = 'execution_mode';
+    const answer = await this.question(askExecutionMode);
+
+    if (answer === '1') {
+      // AI自主决定
+      try {
+        const result = this.engine.setExecutionMode('ai-auto');
+        console.log(info(result.message));
+
+        // AI自动选择配置
+        const autoConfig = this.engine.autoSelectConfiguration();
+        console.log(info(autoConfig.message));
+        console.log(info(`选择的模式：${autoConfig.mode.name}`));
+        console.log(info(`配置的角色：${autoConfig.roles.map((r) => r.name).join(', ')}`));
+
+        // 询问输出要求
+        await this.askOutputRequirements();
+      } catch (err) {
+        console.log(error(err.message));
+        await this.askExecutionMode();
+      }
+    } else if (answer === '2') {
+      // 自己决定
+      try {
+        const result = this.engine.setExecutionMode('user-decide');
+        console.log(info(result.message));
+
+        // 先询问输出要求
+        await this.askOutputRequirements();
+      } catch (err) {
+        console.log(error(err.message));
+        await this.askExecutionMode();
+      }
+    } else {
+      console.log(error('无效选项，请输入 1 或 2'));
+      await this.askExecutionMode();
+    }
   }
-  
-  const { generateHtml } = await askQuestions.confirm('是否需要生成HTML版本?');
-  if (generateHtml) {
-    // 这里可以调用html生成服务
-    console.log('🌐 HTML版本生成中...');
-    // await skill.generateHtmlReport(outputDir);
+
+  /**
+   * 询问输出要求
+   */
+  async askOutputRequirements() {
+    this.state = 'requirements';
+
+    // 询问深度
+    await this.askDepth();
   }
-  
-  return outputDir;
-}
 
-/**
- * 模拟AI响应（用于演示）
- */
-async function simulateAIResponse(stepConfig) {
-  // 在实际使用中，这里会由外部Agent调用真实的AI API
-  // 这里仅用于演示流程
-  const responses = {
-    '正方立论': '我认为AI不会完全取代人类工作。首先，AI目前只能处理特定类型的任务，缺乏人类的创造力和情感智能。其次，历史表明技术进步通常创造更多新岗位。最后，人类在复杂决策、伦理判断等方面具有不可替代的优势。',
-    '反方立论': '我不同意正方的观点。AI正在以指数级速度发展，已经在很多领域超越人类。自动驾驶、医疗诊断、法律分析等领域，AI已经展现出超越人类的能力。未来10-20年，大部分重复性工作都会被AI取代。',
-    '正方驳论': '反方过于乐观地估计了AI的发展速度。目前的AI仍然是窄AI，只能在特定领域工作。而且，即使AI能够完成某些任务，人类在监督、维护、创新等方面仍然不可或缺。',
-    '反方驳论': '正方低估了技术发展的速度。GPT-4的出现已经证明AI的能力在快速提升。而且，即使需要人类监督，所需的人数也会大幅减少，导致大规模失业。',
-    '自由辩论': '双方都有道理。关键在于我们如何适应这个变化。也许我们应该讨论的不是AI是否会取代人类，而是人类如何与AI协作，创造更大的价值。',
-    '总结': '经过充分讨论，我们达成以下共识：1）AI将改变工作性质，但不会完全取代人类；2）人类需要提升与AI协作的能力；3）社会需要为转型期做好准备。',
-  };
-  
-  // 模拟延迟
-  await sleep(2000);
-  
-  return responses[stepConfig.label] || `这是${stepConfig.label}的模拟回复内容。在实际使用中，这里会显示真实的AI生成内容。`;
-}
+  /**
+   * 询问深度
+   */
+  async askDepth() {
+    const answer = await this.question(askDepth);
+    const depthMap = {
+      '1': 'brief',
+      '2': 'normal',
+      '3': 'detailed',
+      '4': 'deep',
+      '5': 'extreme',
+    };
 
-/**
- * 工具函数：延迟
- */
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+    const depthId = depthMap[answer];
+    if (!depthId) {
+      console.log(error('无效选项'));
+      await this.askDepth();
+      return;
+    }
 
-/**
- * 工具函数：清理文件名
- */
-function sanitizeFilename(filename) {
-  return filename.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '_').substring(0, 50);
+    // 询问字数
+    await this.askWordCount(depthId);
+  }
+
+  /**
+   * 询问字数
+   */
+  async askWordCount(depthId) {
+    const answer = await this.question(askWordCount);
+    const wordCount = parseInt(answer);
+
+    if (isNaN(wordCount)) {
+      console.log(error('请输入有效的数字'));
+      await this.askWordCount(depthId);
+      return;
+    }
+
+    const customWordCount = wordCount === 0 ? null : wordCount;
+
+    try {
+      this.engine.setDepth(depthId, customWordCount);
+      console.log(info(`已设置深度：${getDepthById(depthId)?.name}`));
+
+      // 询问轮次
+      await this.askRounds();
+    } catch (err) {
+      console.log(error(err.message));
+      await this.askWordCount(depthId);
+    }
+  }
+
+  /**
+   * 询问轮次
+   */
+  async askRounds() {
+    const answer = await this.question(askRounds);
+    const rounds = parseInt(answer);
+
+    if (isNaN(rounds) || rounds < 1) {
+      console.log(error('请输入有效的轮次数量'));
+      await this.askRounds();
+      return;
+    }
+
+    try {
+      this.engine.setRounds(rounds);
+      console.log(info(`已设置轮次：${rounds}`));
+
+      // 如果是用户决定模式，询问模式选择
+      if (this.engine.executionDecision === 'user-decide') {
+        await this.askModeSelection();
+      } else {
+        // AI自主模式，直接询问角色数量
+        await this.askRoleCount();
+      }
+    } catch (err) {
+      console.log(error(err.message));
+      await this.askRounds();
+    }
+  }
+
+  /**
+   * 询问角色数量
+   */
+  async askRoleCount() {
+    const answer = await this.question(askRoleCount);
+    const count = parseInt(answer);
+
+    if (isNaN(count) || count < 2 || count > 10) {
+      console.log(error('请输入2-10之间的数字'));
+      await this.askRoleCount();
+      return;
+    }
+
+    try {
+      this.engine.setRoleCount(count);
+      console.log(info(`已设置角色数量：${count}`));
+
+      // 确认配置
+      await this.confirmConfiguration();
+    } catch (err) {
+      console.log(error(err.message));
+      await this.askRoleCount();
+    }
+  }
+
+  /**
+   * 询问模式选择（用户决定模式）
+   */
+  async askModeSelection() {
+    this.state = 'mode_selection';
+    const answer = await this.question(askModeSelection);
+    const modeIndex = parseInt(answer);
+
+    if (isNaN(modeIndex) || modeIndex < 1 || modeIndex > 19) {
+      console.log(error('无效选项'));
+      await this.askModeSelection();
+      return;
+    }
+
+    const modes = getAllModes();
+    const selectedMode = modes[modeIndex - 1];
+
+    try {
+      this.engine.userSelectMode(selectedMode.id);
+      console.log(info(`已选择模式：${selectedMode.name}`));
+
+      // 询问角色选择
+      await this.askRoleSelection();
+    } catch (err) {
+      console.log(error(err.message));
+      await this.askModeSelection();
+    }
+  }
+
+  /**
+   * 询问角色选择（用户决定模式）
+   */
+  async askRoleSelection() {
+    this.state = 'role_selection';
+    const answer = await this.question(askRoleSelection);
+    const roleIds = answer.split(',').map((id) => id.trim());
+
+    const roleSelections = [];
+    for (const roleId of roleIds) {
+      const soul = getSoulById(roleId);
+      if (!soul) {
+        console.log(error(`无效的角色ID：${roleId}`));
+        await this.askRoleSelection();
+        return;
+      }
+
+      roleSelections.push({
+        soulId: roleId,
+        roleType: soul.roleType,
+      });
+    }
+
+    try {
+      this.engine.userSelectRoles(roleSelections);
+      console.log(info(`已选择 ${roleSelections.length} 个角色`));
+
+      // 确认配置
+      await this.confirmConfiguration();
+    } catch (err) {
+      console.log(error(err.message));
+      await this.askRoleSelection();
+    }
+  }
+
+  /**
+   * 确认配置
+   */
+  async confirmConfiguration() {
+    this.state = 'confirm';
+    const config = this.engine.getConfigurationSummary();
+    const answer = await this.question(confirmConfiguration(config));
+
+    if (answer.toLowerCase() === 'yes' || answer.toLowerCase() === 'y') {
+      await this.startDiscussion();
+    } else {
+      console.log(info('请重新配置'));
+      await this.askExecutionMode();
+    }
+  }
+
+  /**
+   * 开始讨论
+   */
+  async startDiscussion() {
+    this.state = 'running';
+
+    try {
+      const result = await this.engine.start();
+      console.log(discussionStarted(result.config));
+
+      // 模拟讨论过程
+      await this.simulateDiscussion();
+    } catch (err) {
+      console.log(error(err.message));
+      await this.confirmConfiguration();
+    }
+  }
+
+  /**
+   * 模拟讨论过程
+   */
+  async simulateDiscussion() {
+    const totalSteps = this.engine.mode?.flow?.length || 0;
+
+    for (let i = 0; i < totalSteps; i++) {
+      const stepResult = await this.engine.nextStep();
+      console.log(stepExecuting(stepResult.step, stepResult.currentStep, totalSteps));
+
+      // 模拟发言
+      await this.simulateMessage(stepResult.step);
+
+      // 等待用户输入继续
+      if (i < totalSteps - 1) {
+        const answer = await this.question('\n按 Enter 继续下一步，或输入 /stop 停止讨论：');
+        if (answer.toLowerCase() === '/stop') {
+          this.engine.stop();
+          console.log(info('讨论已停止'));
+          break;
+        }
+      }
+    }
+
+    // 讨论完成
+    const result = this.engine.getResult();
+    console.log(discussionCompleted(result));
+
+    // 自动保存
+    await this.autoSave();
+
+    // 询问导出
+    await this.askExport();
+  }
+
+  /**
+   * 模拟发言
+   */
+  async simulateMessage(step) {
+    // 这里应该调用实际的AI API
+    // 现在只是模拟
+    const mockContent = `[模拟发言] 这是 ${step.label} 的内容...\n\n在实际使用中，这里会调用AI API生成真实的发言内容。`;
+
+    this.engine.addMessage(step.actor, mockContent, {
+      stepLabel: step.label,
+      action: step.action,
+    });
+
+    console.log(`\n${mockContent}\n`);
+  }
+
+  /**
+   * 自动保存
+   */
+  async autoSave() {
+    try {
+      const exportService = new ExportService();
+      const result = this.engine.getResult();
+
+      // 保存为Markdown
+      const mdContent = this.engine.exportToMarkdown();
+      const mdPath = exportService.exportToMarkdown(mdContent, result.topic);
+
+      console.log(info(`结果已自动保存为Markdown：${mdPath}`));
+    } catch (err) {
+      console.log(warning(`自动保存失败：${err.message}`));
+    }
+  }
+
+  /**
+   * 询问导出
+   */
+  async askExport() {
+    this.state = 'export';
+    const answer = await this.question(exportPrompt);
+
+    const exportService = new ExportService();
+    const result = this.engine.getResult();
+
+    try {
+      let filePath;
+      switch (answer) {
+        case '1':
+          filePath = exportService.exportToMarkdown(this.engine.exportToMarkdown(), result.topic);
+          break;
+        case '2':
+          filePath = exportService.exportToWord(this.engine.exportToMarkdown(), result.topic);
+          break;
+        case '3':
+          filePath = exportService.exportToHTML(this.engine.exportToMarkdown(), result.topic);
+          break;
+        case '4':
+          filePath = exportService.exportToText(this.engine.exportToText(), result.topic);
+          break;
+        case '5':
+          const mdPath = exportService.exportToMarkdown(this.engine.exportToMarkdown(), result.topic);
+          const docPath = exportService.exportToWord(this.engine.exportToMarkdown(), result.topic);
+          const htmlPath = exportService.exportToHTML(this.engine.exportToMarkdown(), result.topic);
+          const txtPath = exportService.exportToText(this.engine.exportToText(), result.topic);
+          console.log(exportSuccess(`\n${mdPath}\n${docPath}\n${htmlPath}\n${txtPath}`));
+          break;
+        default:
+          console.log(error('无效选项'));
+          await this.askExport();
+          return;
+      }
+
+      if (answer !== '5') {
+        console.log(exportSuccess(filePath));
+      }
+    } catch (err) {
+      console.log(error(`导出失败：${err.message}`));
+    }
+
+    // 询问是否继续
+    await this.askContinue();
+  }
+
+  /**
+   * 询问是否继续
+   */
+  async askContinue() {
+    const answer = await this.question('\n是否开始新的讨论？（yes/no）：');
+
+    if (answer.toLowerCase() === 'yes' || answer.toLowerCase() === 'y') {
+      await this.askTopic();
+    } else {
+      this.quit();
+    }
+  }
+
+  /**
+   * 退出
+   */
+  quit() {
+    console.log(goodbye);
+    if (this.rl) {
+      this.rl.close();
+    }
+    process.exit(0);
+  }
+
+  /**
+   * 提问
+   */
+  question(prompt) {
+    return new Promise((resolve) => {
+      this.rl.question(prompt, (answer) => {
+        resolve(answer);
+      });
+    });
+  }
 }
 
 // 如果直接运行此文件
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main();
+  const cli = new CLI();
+  cli.start().catch((err) => {
+    console.error('CLI启动失败：', err);
+    process.exit(1);
+  });
 }
 
-export default main;
+export default CLI;

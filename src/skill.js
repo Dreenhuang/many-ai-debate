@@ -1,298 +1,436 @@
 /**
- * 多AI讨论Skill - 主类
- * 提供完整的讨论流程编排能力
+ * 多AI讨论Skill - 主入口
+ * 封装核心功能，提供简洁的API接口
+ * 版本：2.0 - 新增输出前置要求、执行方式处理、流程控制
  */
 
 import { DebateEngine } from './engine/DebateEngine.js';
-import { getModeById } from './config/discussionModes.js';
-import { getDepthConfig } from './config/outputDepth.js';
-import { EventEmitter } from 'events';
+import { ExportService } from './services/ExportService.js';
+import { getAllModes, getModeById } from './config/discussionModes.js';
+import { getAllSouls, getSoulById } from './config/soulPresets.js';
+import { getAllDepths, getDepthById } from './config/outputDepth.js';
 
-export class MultiAIDebateSkill extends EventEmitter {
-  constructor(options = {}) {
-    super();
-    this.options = {
-      outputDir: options.outputDir || './output',
-      autoSave: options.autoSave !== false,
-      ...options,
-    };
+/**
+ * 多AI讨论Skill类
+ * 提供完整的讨论功能封装
+ */
+export class ManyAIDebateSkill {
+  constructor() {
     this.engine = null;
-    this.config = null;
+    this.version = '2.0.0';
+    this.name = '多AI讨论系统';
+    this.description = '通过多个AI角色的协作讨论，获得更深入、全面的分析和建议';
   }
 
-  /**
-   * 初始化Skill
-   * @param {Object} config - 讨论配置
-   */
-  initialize(config) {
-    this.config = {
-      topic: config.topic,
-      mode: config.mode || 'standard-debate',
-      depth: config.depth || 'normal',
-      maxRounds: config.maxRounds || 5,
-      roles: config.roles || [],
-      goal: config.goal || '',
-      customInstructions: config.customInstructions || '',
-    };
-
-    this.engine = new DebateEngine(this.config);
-    this.engine.initialize();
-
-    // 监听引擎事件
-    this.engine.on('initialized', (data) => {
-      this.emit('initialized', data);
-    });
-
-    this.engine.on('stepComplete', (data) => {
-      this.emit('stepComplete', data);
-    });
-
-    this.engine.on('complete', (data) => {
-      this.emit('complete', data);
-    });
-
-    return this;
-  }
+  // ========== 初始化方法 ==========
 
   /**
-   * 获取下一步讨论配置
-   * @param {string} lastResponse - 上一步的AI回复
-   * @returns {Object} 下一步配置
+   * 初始化讨论
+   * @param {string} topic - 讨论议题
+   * @returns {Object} 初始化结果
    */
-  getNextStep(lastResponse = null) {
-    if (!this.engine) {
-      throw new Error('Skill未初始化，请先调用initialize()');
-    }
-    return this.engine.getNextStep(lastResponse);
-  }
-
-  /**
-   * 执行一步讨论
-   * @param {string} aiResponse - AI的回复内容
-   * @returns {Object} 执行结果
-   */
-  executeStep(aiResponse) {
-    if (!this.engine) {
-      throw new Error('Skill未初始化，请先调用initialize()');
-    }
-    return this.engine.executeStep(aiResponse);
-  }
-
-  /**
-   * 获取当前状态
-   * @returns {Object} 当前状态
-   */
-  getState() {
-    if (!this.engine) {
-      return null;
-    }
-    return this.engine.getState();
-  }
-
-  /**
-   * 获取进度
-   * @returns {Object} 进度信息
-   */
-  getProgress() {
-    if (!this.engine) {
-      return null;
-    }
-    return this.engine.getProgress();
-  }
-
-  /**
-   * 获取讨论记录
-   * @returns {Array} 消息列表
-   */
-  getMessages() {
-    if (!this.engine) {
-      return [];
-    }
-    return this.engine.getMessages();
-  }
-
-  /**
-   * 生成Markdown报告
-   * @returns {string} Markdown格式的报告
-   */
-  generateMarkdownReport() {
-    if (!this.engine) {
-      throw new Error('Skill未初始化');
+  init(topic) {
+    if (!topic || !topic.trim()) {
+      throw new Error('议题不能为空');
     }
 
-    const state = this.engine.getState();
-    const messages = this.engine.getMessages();
-    const modeConfig = getModeById(this.config.mode);
-    const depthConfig = getDepthConfig(this.config.depth);
-
-    let report = `# 多AI讨论报告\n\n`;
-    report += `## 基本信息\n\n`;
-    report += `- **讨论主题**: ${this.config.topic}\n`;
-    report += `- **讨论目标**: ${this.config.goal || '无'}\n`;
-    report += `- **讨论模式**: ${modeConfig?.name || this.config.mode}\n`;
-    report += `- **输出深度**: ${depthConfig?.name || this.config.depth}\n`;
-    report += `- **总轮数**: ${state.currentRound}\n`;
-    report += `- **总消息数**: ${messages.length}\n`;
-    report += `- **生成时间**: ${new Date().toLocaleString()}\n\n`;
-
-    report += `## 角色配置\n\n`;
-    this.config.roles.forEach((role, index) => {
-      report += `${index + 1}. **${role.label}** (${role.roleType})\n`;
-      if (role.soulName) {
-        report += `   - Soul: ${role.soulName}\n`;
-      }
-      report += `\n`;
-    });
-
-    report += `## 讨论记录\n\n`;
-    messages.forEach((msg, index) => {
-      report += `### ${index + 1}. ${msg.label} (${msg.round}轮)\n\n`;
-      report += `**角色**: ${msg.label}\n\n`;
-      report += `**内容**:\n\n${msg.content}\n\n`;
-      report += `---\n\n`;
-    });
-
-    report += `## 讨论总结\n\n`;
-    const summary = this.engine._generateSummary();
-    report += `- **提案数**: ${summary.proposals}\n`;
-    report += `- **审查数**: ${summary.reviews}\n`;
-    report += `- **共识数**: ${summary.consensuses}\n\n`;
-
-    if (summary.keyPoints && summary.keyPoints.length > 0) {
-      report += `### 关键观点\n\n`;
-      summary.keyPoints.forEach((point, index) => {
-        report += `${index + 1}. **${point.role}**: ${point.content}\n\n`;
-      });
-    }
-
-    report += `## 后续建议\n\n`;
-    report += `1. 根据讨论结果制定行动计划\n`;
-    report += `2. 分配责任人并设置时间节点\n`;
-    report += `3. 定期回顾讨论结论的执行情况\n`;
-    report += `4. 如有必要，可再次组织讨论深化方案\n\n`;
-
-    report += `---\n\n`;
-    report += `*本报告由多AI讨论Skill自动生成*\n`;
-
-    return report;
-  }
-
-  /**
-   * 生成HTML报告
-   * @returns {string} HTML格式的报告
-   */
-  generateHtmlReport() {
-    const mdReport = this.generateMarkdownReport();
-    
-    // 简单的Markdown转HTML
-    let html = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>多AI讨论报告 - ${this.config.topic}</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; line-height: 1.6; }
-        h1 { color: #333; border-bottom: 2px solid #007acc; padding-bottom: 10px; }
-        h2 { color: #555; margin-top: 30px; }
-        h3 { color: #666; }
-        .meta { background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0; }
-        .message { background: #f9f9f9; padding: 15px; margin: 10px 0; border-left: 4px solid #007acc; }
-        .role { font-weight: bold; color: #007acc; }
-        .timestamp { color: #999; font-size: 0.9em; }
-        hr { border: none; border-top: 1px solid #eee; margin: 20px 0; }
-    </style>
-</head>
-<body>
-    <h1>多AI讨论报告</h1>
-    <div class="meta">
-        <p><strong>讨论主题:</strong> ${this.config.topic}</p>
-        <p><strong>生成时间:</strong> ${new Date().toLocaleString()}</p>
-    </div>
-    ${mdReport
-      .replace(/# (.*?)\n/g, '<h1>$1</h1>\n')
-      .replace(/## (.*?)\n/g, '<h2>$1</h2>\n')
-      .replace(/### (.*?)\n/g, '<h3>$1</h3>\n')
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/- (.*?)\n/g, '<li>$1</li>\n')
-      .replace(/---\n/g, '<hr>\n')
-      .replace(/\n\n/g, '</p><p>')
-      .replace(/^/, '<p>')
-      .replace(/$/, '</p>')
-    }
-</body>
-</html>`;
-
-    return html;
-  }
-
-  /**
-   * 保存报告到文件
-   * @param {string} format - 格式 (md/html)
-   * @param {string} outputPath - 输出路径
-   */
-  async saveReport(format = 'md', outputPath = null) {
-    const fs = await import('fs-extra');
-    const path = await import('path');
-
-    const timestamp = Date.now();
-    const topicSlug = this.config.topic.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '_').substring(0, 50);
-    const defaultDir = path.join(this.options.outputDir, `${timestamp}_${topicSlug}`);
-    
-    await fs.ensureDir(defaultDir);
-
-    let filePath;
-    let content;
-
-    if (format === 'md') {
-      filePath = outputPath || path.join(defaultDir, '辩论记录.md');
-      content = this.generateMarkdownReport();
-    } else if (format === 'html') {
-      filePath = outputPath || path.join(defaultDir, '辩论报告.html');
-      content = this.generateHtmlReport();
-    } else {
-      throw new Error(`不支持的格式: ${format}`);
-    }
-
-    await fs.writeFile(filePath, content, 'utf-8');
-    return filePath;
-  }
-
-  /**
-   * 获取讨论统计
-   * @returns {Object} 统计数据
-   */
-  getStatistics() {
-    if (!this.engine) {
-      return null;
-    }
-
-    const messages = this.engine.getMessages();
-    const state = this.engine.getState();
+    this.engine = new DebateEngine({ topic: topic.trim() });
 
     return {
-      totalMessages: messages.length,
-      totalRounds: state.currentRound,
-      totalCharacters: messages.reduce((sum, msg) => sum + (msg.content?.length || 0), 0),
-      averageMessageLength: messages.length > 0 
-        ? Math.round(messages.reduce((sum, msg) => sum + (msg.content?.length || 0), 0) / messages.length)
-        : 0,
-      roleDistribution: messages.reduce((acc, msg) => {
-        acc[msg.role] = (acc[msg.role] || 0) + 1;
-        return acc;
-      }, {}),
+      success: true,
+      topic: topic.trim(),
+      message: '讨论已初始化，请配置输出要求',
+      nextSteps: [
+        '1. 选择执行方式（AI自主决定 / 自己决定）',
+        '2. 配置输出要求（深度、字数、轮次、角色数）',
+        '3. 确认配置并开始讨论',
+      ],
+    };
+  }
+
+  // ========== 执行方式方法 ==========
+
+  /**
+   * 设置执行方式为AI自主决定
+   * @returns {Object} 配置结果
+   */
+  setAIAutoMode() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.setExecutionMode('ai-auto');
+    return {
+      success: true,
+      mode: 'ai-auto',
+      message: result.message,
     };
   }
 
   /**
-   * 重置Skill
+   * 设置执行方式为用户决定
+   * @returns {Object} 配置结果
    */
-  reset() {
-    this.engine = null;
-    this.config = null;
-    this.emit('reset');
+  setUserDecideMode() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.setExecutionMode('user-decide');
+    return {
+      success: true,
+      mode: 'user-decide',
+      message: result.message,
+      availableModes: result.availableModes,
+      availableRoles: result.availableRoles,
+    };
+  }
+
+  // ========== 输出前置要求方法 ==========
+
+  /**
+   * 设置输出深度
+   * @param {string} depthId - 深度级别ID
+   * @param {number} customWordCount - 自定义字数
+   * @returns {Object} 设置结果
+   */
+  setDepth(depthId, customWordCount = null) {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.setDepth(depthId, customWordCount);
+    return {
+      success: true,
+      depth: result.depth,
+      wordRange: result.wordRange,
+    };
+  }
+
+  /**
+   * 设置讨论轮次
+   * @param {number} rounds - 轮次数量
+   * @returns {Object} 设置结果
+   */
+  setRounds(rounds) {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.setRounds(rounds);
+    return {
+      success: true,
+      rounds: result.rounds,
+    };
+  }
+
+  /**
+   * 设置角色数量
+   * @param {number} count - 角色数量
+   * @returns {Object} 设置结果
+   */
+  setRoleCount(count) {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.setRoleCount(count);
+    return {
+      success: true,
+      roleCount: result.roleCount,
+    };
+  }
+
+  // ========== 配置方法 ==========
+
+  /**
+   * AI自动选择最优配置
+   * @returns {Object} 自动配置结果
+   */
+  autoConfigure() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.autoSelectConfiguration();
+    return {
+      success: true,
+      mode: result.mode,
+      roles: result.roles,
+      depth: result.depth,
+      rounds: result.rounds,
+      message: result.message,
+    };
+  }
+
+  /**
+   * 用户选择讨论模式
+   * @param {string} modeId - 模式ID
+   * @returns {Object} 选择结果
+   */
+  selectMode(modeId) {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.userSelectMode(modeId);
+    return {
+      success: true,
+      mode: result.mode,
+    };
+  }
+
+  /**
+   * 用户选择角色
+   * @param {Array} roleSelections - 角色选择列表
+   * @returns {Object} 选择结果
+   */
+  selectRoles(roleSelections) {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const result = this.engine.userSelectRoles(roleSelections);
+    return {
+      success: true,
+      roles: result.roles,
+    };
+  }
+
+  // ========== 查询方法 ==========
+
+  /**
+   * 获取所有讨论模式
+   * @returns {Array} 模式列表
+   */
+  getAllModes() {
+    return getAllModes();
+  }
+
+  /**
+   * 获取所有角色
+   * @returns {Array} 角色列表
+   */
+  getAllRoles() {
+    return getAllSouls();
+  }
+
+  /**
+   * 获取所有深度级别
+   * @returns {Array} 深度级别列表
+   */
+  getAllDepths() {
+    return getAllDepths();
+  }
+
+  /**
+   * 获取当前配置
+   * @returns {Object} 当前配置
+   */
+  getCurrentConfig() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return this.engine.getConfigurationSummary();
+  }
+
+  /**
+   * 检查是否可以开始讨论
+   * @returns {Object} 检查结果
+   */
+  canStart() {
+    if (!this.engine) {
+      return {
+        canStart: false,
+        reason: '未初始化',
+        missing: ['请先初始化讨论'],
+      };
+    }
+
+    return this.engine.canStartDiscussion();
+  }
+
+  // ========== 讨论执行方法 ==========
+
+  /**
+   * 开始讨论
+   * @returns {Object} 讨论结果
+   */
+  async start() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    const check = this.canStart();
+    if (!check.canStart) {
+      throw new Error(`无法开始讨论: ${check.reason}。缺少: ${check.missing.join(', ')}`);
+    }
+
+    return await this.engine.start();
+  }
+
+  /**
+   * 执行下一步
+   * @returns {Object} 步骤结果
+   */
+  async nextStep() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return await this.engine.nextStep();
+  }
+
+  /**
+   * 停止讨论
+   * @returns {Object} 停止结果
+   */
+  stop() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return this.engine.stop();
+  }
+
+  /**
+   * 获取讨论结果
+   * @returns {Object} 讨论结果
+   */
+  getResult() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return this.engine.getResult();
+  }
+
+  // ========== 导出方法 ==========
+
+  /**
+   * 导出为Markdown
+   * @returns {string} Markdown内容
+   */
+  exportToMarkdown() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return this.engine.exportToMarkdown();
+  }
+
+  /**
+   * 导出为纯文本
+   * @returns {string} 纯文本内容
+   */
+  exportToText() {
+    if (!this.engine) {
+      throw new Error('请先初始化讨论');
+    }
+
+    return this.engine.exportToText();
+  }
+
+  /**
+   * 保存为文件
+   * @param {string} format - 格式：md, docx, html, txt
+   * @param {string} topic - 议题（用于文件名）
+   * @returns {string} 文件路径
+   */
+  saveToFile(format = 'md', topic = '') {
+    const exportService = new ExportService();
+    const result = this.engine.getResult();
+    const fileTopic = topic || result.topic;
+
+    switch (format.toLowerCase()) {
+      case 'md':
+        return exportService.exportToMarkdown(this.exportToMarkdown(), fileTopic);
+      case 'docx':
+        return exportService.exportToWord(this.exportToMarkdown(), fileTopic);
+      case 'html':
+        return exportService.exportToHTML(this.exportToMarkdown(), fileTopic);
+      case 'txt':
+        return exportService.exportToText(this.exportToText(), fileTopic);
+      default:
+        throw new Error(`不支持的格式: ${format}`);
+    }
+  }
+
+  // ========== 快捷方法 ==========
+
+  /**
+   * 快速开始 - 使用AI自动配置
+   * @param {string} topic - 讨论议题
+   * @param {Object} options - 配置选项
+   * @returns {Object} 讨论结果
+   */
+  async quickStart(topic, options = {}) {
+    // 初始化
+    this.init(topic);
+
+    // 设置AI自动模式
+    this.setAIAutoMode();
+
+    // 设置输出要求
+    if (options.depth) {
+      this.setDepth(options.depth, options.customWordCount);
+    }
+    if (options.rounds) {
+      this.setRounds(options.rounds);
+    }
+    if (options.roleCount) {
+      this.setRoleCount(options.roleCount);
+    }
+
+    // AI自动配置
+    this.autoConfigure();
+
+    // 开始讨论
+    return await this.start();
+  }
+
+  /**
+   * 完整配置 - 用户自定义所有配置
+   * @param {string} topic - 讨论议题
+   * @param {Object} config - 完整配置
+   * @returns {Object} 讨论结果
+   */
+  async fullConfigure(topic, config) {
+    // 初始化
+    this.init(topic);
+
+    // 设置用户决定模式
+    this.setUserDecideMode();
+
+    // 设置输出要求
+    if (config.depth) {
+      this.setDepth(config.depth, config.customWordCount);
+    }
+    if (config.rounds) {
+      this.setRounds(config.rounds);
+    }
+    if (config.roleCount) {
+      this.setRoleCount(config.roleCount);
+    }
+
+    // 选择模式
+    if (config.modeId) {
+      this.selectMode(config.modeId);
+    }
+
+    // 选择角色
+    if (config.roleSelections) {
+      this.selectRoles(config.roleSelections);
+    }
+
+    // 开始讨论
+    return await this.start();
   }
 }
 
-export default MultiAIDebateSkill;
+// 导出单例实例
+export const debateSkill = new ManyAIDebateSkill();
+
+// 导出类
+export default ManyAIDebateSkill;

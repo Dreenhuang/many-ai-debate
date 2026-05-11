@@ -1,6 +1,7 @@
 /**
  * 多AI讨论Skill - 讨论模式配置
  * 包含19种讨论模式的完整配置
+ * 版本：2.0 - 与项目最新内容同步
  */
 
 // 讨论模式配置
@@ -12,6 +13,7 @@ export const DISCUSSION_MODES = {
     id: 'free-dialogue',
     name: '双向自由对谈式',
     category: '一对一双向商量',
+    icon: '💬',
     description: '两人简单交换想法，初步探讨',
     minRoles: 2,
     maxRoles: 2,
@@ -27,6 +29,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'all', action: 'discuss', label: '双方商讨', description: '针对对方观点进行讨论', loop: true },
       { step: 4, actor: 'all', action: 'conclude', label: '共同结论', description: '整合双方观点，形成共识' },
     ],
+    displayStyle: 'bubble',
     defaultDepth: 'normal',
   },
 
@@ -35,6 +38,7 @@ export const DISCUSSION_MODES = {
     id: 'qa-chase',
     name: '一问一答追问式',
     category: '一对一双向商量',
+    icon: '❓',
     description: '精准答疑，缩小信息差',
     minRoles: 2,
     maxRoles: 2,
@@ -51,6 +55,7 @@ export const DISCUSSION_MODES = {
       { step: 4, actor: 1, action: 'answer', label: '回答方再答', description: '回应追问' },
       { step: 5, actor: 'all', action: 'conclude', label: '共识确认', description: '确认已获得满意答案' },
     ],
+    displayStyle: 'bubble',
     defaultDepth: 'normal',
     maxFollowUps: 5,
   },
@@ -60,6 +65,7 @@ export const DISCUSSION_MODES = {
     id: 'complement',
     name: '互补完善式',
     category: '一对一双向商量',
+    icon: '🔧',
     description: '整合双方优势，补充漏洞',
     minRoles: 2,
     maxRoles: 2,
@@ -80,6 +86,7 @@ export const DISCUSSION_MODES = {
       { step: 4, actor: 1, action: 'review', label: '补位方再审', description: '审阅优化后的方案' },
       { step: 5, actor: 'all', action: 'confirm', label: '共同敲定', description: '协商取舍，达成一致结论' },
     ],
+    displayStyle: 'bubble',
     defaultDepth: 'normal',
   },
 
@@ -90,6 +97,7 @@ export const DISCUSSION_MODES = {
     id: 'roundtable-free',
     name: '圆桌自由研讨式',
     category: '多人圆桌合议',
+    icon: '👥',
     description: '发散创意，广集观点',
     minRoles: 3,
     maxRoles: 10,
@@ -106,6 +114,7 @@ export const DISCUSSION_MODES = {
       { step: 4, actor: 'all', action: 'vote', label: '投票确认', description: '筛选出最重要观点' },
       { step: 5, actor: 'host', action: 'conclude', label: '结论输出', description: '汇总形成结论' },
     ],
+    displayStyle: 'roundtable',
     defaultDepth: 'normal',
   },
 
@@ -114,6 +123,7 @@ export const DISCUSSION_MODES = {
     id: 'rotating-speaker',
     name: '轮值发言合议式',
     category: '多人圆桌合议',
+    icon: '🔄',
     description: '避免混乱，确保各方表达',
     minRoles: 3,
     maxRoles: 10,
@@ -129,6 +139,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'all', action: 'rotate-respond', label: '第二轮轮值回应', description: '基于第一轮观点进行回应', loop: true },
       { step: 4, actor: 'host', action: 'conclude', label: '主持人汇总', description: '整理各轮发言，形成结论' },
     ],
+    displayStyle: 'roundtable',
     defaultDepth: 'normal',
     maxRounds: 5,
   },
@@ -138,6 +149,7 @@ export const DISCUSSION_MODES = {
     id: 'split-thesis',
     name: '分头立论再汇总式',
     category: '多人圆桌合议',
+    icon: '📋',
     description: '分工覆盖多维度',
     minRoles: 4,
     maxRoles: 10,
@@ -157,6 +169,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'host', action: 'integrate', label: '主持人汇总整合', description: '整合所有维度的内容' },
       { step: 6, actor: 'all', action: 'confirm', label: '全员确认', description: '审阅整合后的版本，确认通过' },
     ],
+    displayStyle: 'roundtable',
     defaultDepth: 'detailed',
   },
 
@@ -165,6 +178,7 @@ export const DISCUSSION_MODES = {
     id: 'specialized',
     name: '分工专项研讨式',
     category: '多人圆桌合议',
+    icon: '⚙️',
     description: '严谨把控漏洞，适合PRD评审',
     minRoles: 5,
     maxRoles: 8,
@@ -186,6 +200,7 @@ export const DISCUSSION_MODES = {
       { step: 6, actor: 'summarizer', action: 'summary', label: '总结方输出', description: '整合所有内容，输出最终版本' },
       { step: 7, actor: 'all', action: 'confirm', label: '全员确认', description: '审阅最终版本，确认通过' },
     ],
+    displayStyle: 'step',
     defaultDepth: 'normal',
   },
 
@@ -196,6 +211,7 @@ export const DISCUSSION_MODES = {
     id: 'standard-debate',
     name: '标准正反方辩论赛制',
     category: '正式对抗辩论',
+    icon: '⚔️',
     description: '非黑即白，明确立场输赢',
     minRoles: 4,
     maxRoles: 6,
@@ -216,6 +232,7 @@ export const DISCUSSION_MODES = {
       { step: 6, actor: ['pro-side', 'con-side'], action: 'summary', label: '双方总结', description: '重申核心立场' },
       { step: 7, actor: 'judge', action: 'judge', label: '裁判评判', description: '评判胜负，分析双方表现' },
     ],
+    displayStyle: 'debate',
     defaultDepth: 'detailed',
   },
 
@@ -224,6 +241,7 @@ export const DISCUSSION_MODES = {
     id: 'qa-defense',
     name: '质询答辩辩论制',
     category: '正式对抗辩论',
+    icon: '🔍',
     description: '审核方案，深挖漏洞',
     minRoles: 3,
     maxRoles: 6,
@@ -241,6 +259,7 @@ export const DISCUSSION_MODES = {
       { step: 4, actor: 'questioner', action: 'followup', label: '质询方追问', description: '基于答辩继续追问', loop: true },
       { step: 5, actor: 'host', action: 'conclude', label: '主持人汇总', description: '整理质询和答辩，给出客观评价' },
     ],
+    displayStyle: 'debate',
     defaultDepth: 'normal',
     maxFollowUps: 5,
   },
@@ -250,6 +269,7 @@ export const DISCUSSION_MODES = {
     id: 'triangular',
     name: '三方三角辩论制',
     category: '正式对抗辩论',
+    icon: '🔺',
     description: '客观权衡利弊，折中结论',
     minRoles: 3,
     maxRoles: 6,
@@ -269,6 +289,7 @@ export const DISCUSSION_MODES = {
       { step: 6, actor: 'neutral', action: 'integrate', label: '中立方汇总', description: '整合三方观点，梳理综合结论' },
       { step: 7, actor: 'all', action: 'confirm', label: '三方共识', description: '补充异议，达成共识' },
     ],
+    displayStyle: 'debate',
     defaultDepth: 'detailed',
   },
 
@@ -277,6 +298,7 @@ export const DISCUSSION_MODES = {
     id: 'rebuttal-review',
     name: '驳论复盘辩论制',
     category: '正式对抗辩论',
+    icon: '🔄',
     description: '优化初步结论/方案',
     minRoles: 5,
     maxRoles: 10,
@@ -297,6 +319,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'summarizer', action: 'integrate', label: '总结方整合', description: '整合所有修正建议，输出最终版本' },
       { step: 6, actor: 'all', action: 'confirm', label: '全员审阅', description: '审阅最终版本，确认无漏洞' },
     ],
+    displayStyle: 'debate',
     defaultDepth: 'detailed',
   },
 
@@ -307,6 +330,7 @@ export const DISCUSSION_MODES = {
     id: 'proposal-vote',
     name: '提案表决式',
     category: '结构化议事决策',
+    icon: '🗳️',
     description: '多方案快速决策',
     minRoles: 4,
     maxRoles: 20,
@@ -325,6 +349,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'voters', action: 'vote', label: '正式投票', description: '同意/反对/弃权' },
       { step: 6, actor: 'host', action: 'result', label: '宣布结果', description: '宣布结果，达成共识或重新讨论' },
     ],
+    displayStyle: 'step',
     defaultDepth: 'normal',
     votingRules: {
       majority: true,
@@ -338,6 +363,7 @@ export const DISCUSSION_MODES = {
     id: 'problem-breakdown',
     name: '问题拆解逐级研讨式',
     category: '结构化议事决策',
+    icon: '📊',
     description: '复杂问题逐层突破',
     minRoles: 3,
     maxRoles: 10,
@@ -353,6 +379,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'host', action: 'integrate', label: '汇总整合', description: '汇总所有子结论，形成完整方案' },
       { step: 4, actor: 'all', action: 'confirm', label: '全员确认', description: '审阅完整方案，确认通过' },
     ],
+    displayStyle: 'step',
     defaultDepth: 'detailed',
   },
 
@@ -361,6 +388,7 @@ export const DISCUSSION_MODES = {
     id: 'pros-cons',
     name: '优缺点分列合议式',
     category: '结构化议事决策',
+    icon: '⚖️',
     description: '评估单一对象优劣，明确取舍',
     minRoles: 4,
     maxRoles: 10,
@@ -380,6 +408,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'neutral', action: 'conclude', label: '综合方给出结论', description: '结合分析，给出中立结论和取舍建议' },
       { step: 6, actor: 'all', action: 'confirm', label: '各方补充', description: '补充异议，达成共识' },
     ],
+    displayStyle: 'step',
     defaultDepth: 'normal',
   },
 
@@ -390,6 +419,7 @@ export const DISCUSSION_MODES = {
     id: 'brainstorm',
     name: '发散头脑风暴式',
     category: '头脑风暴共创',
+    icon: '💡',
     description: '收集大量创意',
     minRoles: 2,
     maxRoles: 20,
@@ -413,6 +443,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'all', action: 'deep-discuss', label: '深化讨论', description: '针对高票创意深入讨论' },
       { step: 6, actor: 'host', action: 'conclude', label: '输出结论', description: '形成创意方案' },
     ],
+    displayStyle: 'card',
     defaultDepth: 'brief',
   },
 
@@ -421,6 +452,7 @@ export const DISCUSSION_MODES = {
     id: 'idea-chain',
     name: '创意接龙讨论式',
     category: '头脑风暴共创',
+    icon: '🔗',
     description: '迭代优化基础创意',
     minRoles: 2,
     maxRoles: 20,
@@ -436,6 +468,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'all', action: 'continue-chain', label: '继续接龙', description: '继续叠加新元素，迭代优化', loop: true },
       { step: 4, actor: 'all', action: 'conclude', label: '整合输出', description: '整合所有接龙内容，形成完整方案' },
     ],
+    displayStyle: 'card',
     defaultDepth: 'normal',
   },
 
@@ -446,6 +479,7 @@ export const DISCUSSION_MODES = {
     id: 'ai-lead-supplement',
     name: '主AI牵头+副AI补位式',
     category: '多AI专属协同',
+    icon: '🤖',
     description: '核心主导，快速落地',
     minRoles: 3,
     maxRoles: 10,
@@ -462,6 +496,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'main-ai', action: 'integrate', label: '主AI汇总', description: '整合所有补充，平衡各维度' },
       { step: 4, actor: 'sub-ai', action: 'review', label: '副AI审阅', description: '审阅结论，确认无遗漏' },
     ],
+    displayStyle: 'hub-spoke',
     defaultDepth: 'normal',
   },
 
@@ -470,6 +505,7 @@ export const DISCUSSION_MODES = {
     id: 'ai-parallel',
     name: '平行AI独立输出再整合式',
     category: '多AI专属协同',
+    icon: '⚡',
     description: '多维度无干扰观点',
     minRoles: 3,
     maxRoles: 10,
@@ -485,6 +521,7 @@ export const DISCUSSION_MODES = {
       { step: 3, actor: 'all', action: 'integrate', label: '汇总整合', description: '收集所有输出，整合成完整结论' },
       { step: 4, actor: 'all', action: 'confirm', label: '各AI确认', description: '审阅整合结果，补充修正' },
     ],
+    displayStyle: 'hub-spoke',
     defaultDepth: 'detailed',
   },
 
@@ -493,6 +530,7 @@ export const DISCUSSION_MODES = {
     id: 'ai-role-simulation',
     name: '角色模拟合议式',
     category: '多AI专属协同',
+    icon: '🎭',
     description: '多专业视角覆盖',
     minRoles: 4,
     maxRoles: 10,
@@ -513,6 +551,7 @@ export const DISCUSSION_MODES = {
       { step: 5, actor: 'main-ai', action: 'integrate', label: '主AI整合', description: '整合所有专业视角，形成初步结论' },
       { step: 6, actor: 'experts', action: 'review', label: '各专家AI审阅', description: '审阅初步结论，确认无遗漏，达成共识' },
     ],
+    displayStyle: 'hub-spoke',
     defaultDepth: 'detailed',
   },
 };

@@ -1,7 +1,7 @@
 /**
  * 多AI讨论Skill - Soul角色预设
  * 包含35个不同性格、思想、价值观的AI角色
- * 版本：1.0
+ * 版本：2.1 - 与项目最新内容同步
  */
 
 // Soul角色预设
@@ -1070,7 +1070,14 @@ export const roleTypeNames = {
   brainstormer: '头脑风暴类',
 };
 
-// 获取所有角色预设
+// 难度名称映射
+export const difficultyNames = {
+  simple: '简单',
+  medium: '中等',
+  complex: '复杂',
+};
+
+// 获取所有角色预设（直接返回 soulPresets）
 export const getSoulPresets = () => soulPresets;
 
 // 按角色类型获取
@@ -1112,12 +1119,26 @@ export const getTotalSoulCount = () => {
   return Object.values(soulPresets).reduce((sum, category) => sum + (category?.length || 0), 0);
 };
 
-// 按角色类型和ID获取角色
+// 获取角色速查表
+export const getSoulQuickLookup = () => {
+  const lookup = {};
+  getAllSouls().forEach((soul) => {
+    lookup[soul.id] = soul;
+  });
+  return lookup;
+};
+
+// 按角色类型和ID获取角色（兼容 soulVersionManager 的调用方式）
 export const getSoulPresetById = (roleType, presetId) => {
   if (!roleType || !presetId) return null;
   const souls = soulPresets[roleType];
   if (!souls) return null;
   return souls.find((s) => s.id === presetId) || null;
+};
+
+// 兼容旧版本的导出
+export const getRandomSoulPreset = (roleType) => {
+  return getRandomSoul(roleType);
 };
 
 export default soulPresets;
